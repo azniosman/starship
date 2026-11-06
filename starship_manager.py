@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 """
 Starship Prompt Manager
@@ -888,3 +889,9 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+
+
+
+
