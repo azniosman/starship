@@ -395,6 +395,7 @@ Tests cover the IP service parsers, IP masking, flag conversion, config validati
 
 ### December 2026
 
+- **XProtect detection:** fixed the SecureSubprocess xattr validator, which compared the `-l` flag against the allowed paths instead of the path itself — the XProtect check could never pass, so AV△ was unreachable.
 - **Icons mode:** every indicator now has a unique icon (previously 🛡️, 🔒, 🔐 and 🚫 each meant two or three different things). Antivirus: 💉 full / 🩹 OS-only / 🦠 none; network security 📡; SIP 🔏; Bitwarden 🗝️/🔐; privacy 🙈; high abuse score 🔴.
 
 - **Layout:** the status strip now sits on the powerline line, right-aligned via `$fill`; `right_format` removed (it rendered on the input line in Warp). `cmd_duration` and `battery` now actually appear; configuration blocks for modules that were never in the format string (`memory_usage`, `jobs`, `git_commit`, `git_state`, `package`, built-in `aws`) were removed.

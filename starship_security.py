@@ -130,14 +130,17 @@ class SecureSubprocess:
         
         # Validate xattr arguments
         elif base_cmd == 'xattr':
-            # Only allow specific paths
-            if len(parts) > 1:
-                path = parts[1]
+            # Only allow specific paths. Flags (e.g. -l) may come first,
+            # so take the first non-flag argument as the path.
+            args = [p for p in parts[1:] if not p.startswith('-')]
+            if args:
+                path = args[0]
                 allowed_paths = [
                     '/System/Library/CoreServices/XProtect.bundle',
                     '/Library/Apple/System/Library/CoreServices/XProtect.bundle'
                 ]
                 return path in allowed_paths
+            return False
         
         return True
     
