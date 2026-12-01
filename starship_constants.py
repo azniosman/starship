@@ -82,27 +82,27 @@ class StatusIcons:
     EGRESS_TEXT_LEAK = "LEAK"
 
     # Antivirus
-    ANTIVIRUS_ACTIVE = "🛡️"
-    ANTIVIRUS_CLAMAV = "🦠"
-    ANTIVIRUS_OS_ONLY = "🛡️△"
-    ANTIVIRUS_NONE = "🚫"
+    ANTIVIRUS_ACTIVE = "💉"
+    ANTIVIRUS_CLAMAV = "💉"
+    ANTIVIRUS_OS_ONLY = "🩹"
+    ANTIVIRUS_NONE = "🦠"
     ANTIVIRUS_TEXT_ACTIVE = "AV+"
     ANTIVIRUS_TEXT_OS_ONLY = "AV△"
     ANTIVIRUS_TEXT_NONE = "AV-"
-    
+
     # Network Security
-    NETWORK_SECURITY = "🌐"
+    NETWORK_SECURITY = "📡"
     NETWORK_SECURITY_TEXT = "NET+"
-    
+
     # System Integrity
-    SYSTEM_INTEGRITY_ENABLED = "🔐"
+    SYSTEM_INTEGRITY_ENABLED = "🔏"
     SYSTEM_INTEGRITY_DISABLED = "⚠️"
     SYSTEM_INTEGRITY_TEXT_ENABLED = "SIP+"
     SYSTEM_INTEGRITY_TEXT_DISABLED = "SIP-"
-    
+
     # Bitwarden
-    BITWARDEN_UNLOCKED = "🔐"
-    BITWARDEN_LOCKED = "🔒"
+    BITWARDEN_UNLOCKED = "🗝️"
+    BITWARDEN_LOCKED = "🔐"
     BITWARDEN_TEXT_UNLOCKED = "BW+"
     BITWARDEN_TEXT_LOCKED = "BW-"
     
@@ -115,13 +115,13 @@ class StatusIcons:
     AWS_TEXT_ACTIVE = "AWS+"
     
     # Privacy
-    PRIVACY_ACTIVE = "🔒"
+    PRIVACY_ACTIVE = "🙈"
     PRIVACY_TEXT_ACTIVE = "PRIV+"
-    
+
     # Abuse/Reputation
     ABUSE_CLEAN = "✅"
     ABUSE_MEDIUM = "⚠️"
-    ABUSE_HIGH = "🦠"
+    ABUSE_HIGH = "🔴"
     
     # General
     OFFLINE = "🔌 offline"

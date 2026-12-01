@@ -722,13 +722,13 @@ def get_abuse_status(abuse_data: Optional[Dict[str, Any]], config: Dict[str, Any
     
     score = abuse_data.get('abuseConfidenceScore', 0)
     if score > 50:
-        icon = "🦠"  # High risk
+        icon = StatusIcons.ABUSE_HIGH  # High risk
         text = f"REP{score}"
     elif score > 0:
-        icon = "⚠️"  # Medium risk
+        icon = StatusIcons.ABUSE_MEDIUM  # Medium risk
         text = f"REP{score}"
     else:
-        icon = "✅"  # Clean
+        icon = StatusIcons.ABUSE_CLEAN  # Clean
         text = f"REP{score}"
     
     display_mode = config.get('display_mode', 'icons')
@@ -775,9 +775,9 @@ def get_bitwarden_status(config: Dict[str, Any]) -> str:
         if raw:
             status = json.loads(raw)
             if status.get('status') == 'unlocked':
-                return get_status_display("🔐", "BW+", config, "bitwarden")
+                return get_status_display("🗝️", "BW+", config, "bitwarden")
             elif status.get('status') == 'locked':
-                return get_status_display("🔒", "BW-", config, "bitwarden")
+                return get_status_display("🔐", "BW-", config, "bitwarden")
     except Exception:
         pass
     return ""

@@ -68,7 +68,7 @@ The `starship_manager.py` script provides comprehensive security and system moni
 
 ### 🎨 **Display Modes & Customization**
 *   **Dual Display Modes:** 
-    - **Icons Mode:** Visual emoji indicators (🛡️ 🔒 🛡️ 🌐 🔐)
+    - **Icons Mode:** Visual emoji indicators — one distinct icon per indicator, no repeats (🛡️ 🛰️ 💉 📡 🔏)
     - **Text Mode:** Abbreviated text indicators (FW+ VPN- AV+ NET+ SIP+)
 *   **Color Support:** Each status indicator can have custom colors in text mode
 *   **Status Indicators:** 
@@ -163,7 +163,7 @@ Configure display mode in `ip_config.json`:
 
 **Icons Mode Example:**
 ```
-🛡️ 🛰️ 🛡️ 🌐 🔐 🇰🇷 Seoul ✅ 0
+🛡️ 🛰️ 🩹 🔑 📡 🔏 🇰🇷 Seoul ✅ 0
 ```
 
 **Text Mode Example:**
@@ -300,17 +300,17 @@ python ~/.config/starship/starship_manager.py update_cache &|
 | Egress — direct | `🏠` | `DIR` | Direct ISP exit, as expected (egress config) |
 | Egress — leak | `🚨` | `LEAK` | At home but exiting via the home ISP — gateway tunnel down (egress config, red) |
 | VPN (disconnected, no egress config) | `🔓` | `VPN-` | No local VPN detected |
-| Antivirus (full) | `🛡️` | `AV+` | Intego or ClamAV present |
-| Antivirus (OS only) | `🛡️△` | `AV△` | XProtect only — no full antivirus |
-| Antivirus (none) | `🚫` | `AV-` | No antivirus protection detected |
-| Network Security | `🌐` | `NET+` | VPN routes detected |
-| System Integrity (enabled) | `🔐` | `SIP+` | SIP enabled |
+| Antivirus (full) | `💉` | `AV+` | Intego or ClamAV present |
+| Antivirus (OS only) | `🩹` | `AV△` | XProtect only — no full antivirus |
+| Antivirus (none) | `🦠` | `AV-` | No antivirus protection detected |
+| Network Security | `📡` | `NET+` | VPN routes detected |
+| System Integrity (enabled) | `🔏` | `SIP+` | SIP enabled |
 | System Integrity (disabled) | `⚠️` | `SIP-` | SIP disabled |
-| Bitwarden (unlocked) | `🔐` | `BW+` | Bitwarden unlocked |
-| Bitwarden (locked) | `🔒` | `BW-` | Bitwarden locked |
+| Bitwarden (unlocked) | `🗝️` | `BW+` | Bitwarden unlocked |
+| Bitwarden (locked) | `🔐` | `BW-` | Bitwarden locked |
 | SSH Agent | `🔑` | `SSH+` | SSH keys loaded |
 | AWS | `☁️` | `AWS+` | AWS profile active |
-| Privacy | `🔒` | `PRIV+` | Privacy controls active |
+| Privacy | `🙈` | `PRIV+` | Privacy controls active |
 | IP Reputation | `✅` | `REP0` | Clean abuse score |
 | Stale cache | `⏳` | `STALE` | Shown data is older than `cache_expiry` |
 
@@ -394,6 +394,8 @@ Tests cover the IP service parsers, IP masking, flag conversion, config validati
 ## Changelog
 
 ### December 2026
+
+- **Icons mode:** every indicator now has a unique icon (previously 🛡️, 🔒, 🔐 and 🚫 each meant two or three different things). Antivirus: 💉 full / 🩹 OS-only / 🦠 none; network security 📡; SIP 🔏; Bitwarden 🗝️/🔐; privacy 🙈; high abuse score 🔴.
 
 - **Layout:** the status strip now sits on the powerline line, right-aligned via `$fill`; `right_format` removed (it rendered on the input line in Warp). `cmd_duration` and `battery` now actually appear; configuration blocks for modules that were never in the format string (`memory_usage`, `jobs`, `git_commit`, `git_state`, `package`, built-in `aws`) were removed.
 - **Egress classification:** new optional `egress` config block — `VPN+` / `GW+` / `DIR` / `LEAK` instead of a purely app-based VPN check, so a dropped gateway tunnel is visible in the prompt.
