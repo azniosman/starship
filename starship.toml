@@ -1,8 +1,9 @@
 '$schema' = 'https://starship.rs/config-schema.json'
 
 # Global timeout for custom modules (ms). A slow status script renders
-# nothing instead of hanging the prompt.
-command_timeout = 500
+# nothing instead of hanging the prompt. The manager normally runs in
+# ~0.25s; 1000 leaves headroom for cold starts.
+command_timeout = 1000
 
 format = """
 [](#d65d0e)\

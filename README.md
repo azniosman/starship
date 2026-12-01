@@ -82,7 +82,7 @@ The `starship_manager.py` script provides comprehensive security and system moni
 *   **Concurrent Processing:** Multiple API calls run in parallel during `update_cache`.
 *   **Retry Logic:** Exponential backoff with jitter for network resilience.
 *   **Schema Versioning:** Cache invalidation on configuration changes.
-*   **Timeout Management:** `command_timeout = 500` in `starship.toml` — a slow status script renders nothing instead of stalling the prompt.
+*   **Timeout Management:** `command_timeout = 1000` in `starship.toml` — a slow status script renders nothing instead of stalling the prompt.
 *   **Smart Detection:** Multi-tier detection for VPN and security tools (CLI + GUI + process detection).
 *   **Optimized Display:** Eliminates duplicate information for cleaner output.
 
@@ -267,7 +267,7 @@ The `starship_manager.py` script provides comprehensive security and system moni
 The script is wired into `starship.toml` as a custom module that sits on the powerline line (see the Layout convention above):
 
 ```toml
-command_timeout = 500
+command_timeout = 1000
 
 [custom.prompt]
 command = "python3 ~/.config/starship/starship_manager.py prompt"
@@ -399,5 +399,5 @@ Tests cover the IP service parsers, IP masking, flag conversion, config validati
 - **Egress classification:** new optional `egress` config block — `VPN+` / `GW+` / `DIR` / `LEAK` instead of a purely app-based VPN check, so a dropped gateway tunnel is visible in the prompt.
 - **Antivirus:** three honest states — `AV+` (full AV), `AV△` (XProtect only), `AV-` (none detected).
 - **De-duplication:** the manager's NordVPN/SSH/Bitwarden checks now go through `SecurityChecker`/`SecureSubprocess` like every other check; fixed a missing `import sys` in `starship_network.py` that silently disabled the network-security (`NET+`) check.
-- **Prompt path:** `prompt` is cache-only and never fetches; stale data is marked `STALE`. `ignore_timeout` replaced by a global `command_timeout = 500`.
+- **Prompt path:** `prompt` is cache-only and never fetches; stale data is marked `STALE`. `ignore_timeout` replaced by a global `command_timeout = 1000`.
 - **Housekeeping:** `ip_config.example.json` added; `ip_location.log` untracked and log/cache files gitignored; pytest suite (20 tests) and GitHub Actions CI added; this README corrected to match the actual repository.

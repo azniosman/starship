@@ -134,7 +134,8 @@ class SecureSubprocess:
             if len(parts) > 1:
                 path = parts[1]
                 allowed_paths = [
-                    '/System/Library/CoreServices/XProtect.bundle'
+                    '/System/Library/CoreServices/XProtect.bundle',
+                    '/Library/Apple/System/Library/CoreServices/XProtect.bundle'
                 ]
                 return path in allowed_paths
         
@@ -169,6 +170,11 @@ class SecureSubprocess:
         
         try:
             return subprocess.run(cmd, **safe_kwargs)
+        except FileNotFoundError:
+            # Optional tools (nordvpn, bw, clamdscan...) are often absent;
+            # that is a normal state, not an error.
+            logging.debug(f"Command not installed: {cmd}")
+            return None
         except (subprocess.TimeoutExpired, subprocess.SubprocessError) as e:
             logging.warning(f"Subprocess execution failed: {e}")
             return None
@@ -249,16 +255,19 @@ class SecurityChecker:
         return None
     
     def check_xprotect(self) -> bool:
-        """Check XProtect availability securely."""
-        try:
-            result = self.subprocess.safe_run([
-                'xattr', '-l', '/System/Library/CoreServices/XProtect.bundle'
-            ], timeout=1)
-            return result and result.returncode == 0
-        except ValueError:
-            if self.logger:
-                self.logger.warning("XProtect check failed security validation")
-            return False
+        """Check XProtect availability securely (legacy and current macOS paths)."""
+        for path in (
+            '/System/Library/CoreServices/XProtect.bundle',
+            '/Library/Apple/System/Library/CoreServices/XProtect.bundle',
+        ):
+            try:
+                result = self.subprocess.safe_run(['xattr', '-l', path], timeout=1)
+                if result and result.returncode == 0:
+                    return True
+            except ValueError:
+                if self.logger:
+                    self.logger.warning("XProtect check failed security validation")
+        return False
     
     def check_clamav(self) -> bool:
         """Check ClamAV availability securely."""

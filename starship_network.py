@@ -30,26 +30,33 @@ class IPFetcher:
     def fetch_ip_info(self) -> Optional[Dict[str, Any]]:
         """
         Fetch public IP information from multiple services concurrently.
-        
-        Returns:
-            Dictionary with IP information or None if all services fail
+
+        Results that include geolocation (a country) are preferred: the
+        IP-only fallback service (ipify) must not win the race, because a
+        bare IP has no country/ISP for the flag display or the egress
+        classifier. An IP-only result is kept as a fallback and returned
+        only if no geo-complete result arrives.
         """
+        fallback: Optional[Dict[str, Any]] = None
         with ThreadPoolExecutor(max_workers=len(IPServices.SERVICES)) as executor:
             future_to_service = {
-                executor.submit(self._fetch_service, svc): svc 
+                executor.submit(self._fetch_service, svc): svc
                 for svc in IPServices.SERVICES
             }
-            
+
             try:
                 for future in as_completed(future_to_service, timeout=self.timeout + 1):
                     try:
                         result = future.result()
                         if result:
-                            # Cancel remaining futures
-                            for f in future_to_service:
-                                if f != future and not f.done():
-                                    f.cancel()
-                            return result
+                            if result.get("country"):
+                                # Geo-complete result: cancel the rest and use it.
+                                for f in future_to_service:
+                                    if f != future and not f.done():
+                                        f.cancel()
+                                return result
+                            if fallback is None:
+                                fallback = result
                     except Exception as e:
                         if self.logger:
                             self.logger.warning(f"Future execution failed: {type(e).__name__}")
@@ -57,8 +64,8 @@ class IPFetcher:
             except Exception as e:
                 if self.logger:
                     self.logger.warning(f"ThreadPoolExecutor failed: {type(e).__name__}")
-        
-        return None
+
+        return fallback
     
     def _fetch_service(self, service: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Fetch IP info from a single service with retry logic."""
