@@ -1,5 +1,9 @@
 '$schema' = 'https://starship.rs/config-schema.json'
 
+# Global timeout for custom modules (ms). A slow status script renders
+# nothing instead of hanging the prompt.
+command_timeout = 500
+
 format = """
 [](#d65d0e)\
 $os\
@@ -27,10 +31,18 @@ $conda\
 [](fg:#665c54 bg:#3c3836)\
 $time\
 [ ](fg:#3c3836)\
+$cmd_duration\
+$fill\
+$custom\
+$battery\
 $line_break$character"""
 
-#right_format = "$aws$custom"
-right_format = "$custom"
+# The status strip ($custom) sits on the powerline line, pushed right by
+# $fill — no right_format, so it renders on line 1 in every terminal
+# (Warp included), not on the input line.
+
+[fill]
+symbol = " "
 
 [os]
 disabled = false
@@ -104,13 +116,6 @@ symbol = ""
 style = "bg:#689d6a"
 format = '[[ $symbol $branch ](fg:#fbf1c7 bg:#689d6a)]($style)'
 
-[git_commit]
-commit_hash_length = 8
-style = "bold white"
-
-[git_state]
-format = '[\($state( $progress_current of $progress_total)\)]($style) '
-
 [git_status]
 conflicted = "⚔️ "
 ahead = "🏎️ 💨 ×${count} "
@@ -170,11 +175,6 @@ symbol = ""
 style = "bg:#458588"
 format = '[[ $symbol( $version) ](fg:#fbf1c7 bg:#458588)]($style)'
 
-[package]
-symbol = "📦"
-style = "bg:#458588"
-format = '[[ $symbol( $version) ](fg:#fbf1c7 bg:#458588)]($style)'
-
 [docker_context]
 symbol = ""
 style = "bg:#665c54"
@@ -204,26 +204,6 @@ style = "bold #fabd2f"
 threshold = 15
 style = "bold #fb4934"
 
-[memory_usage]
-format = "$symbol [${ram}]($style) "
-threshold = 75
-style = "bold #fe8019"
-symbol = "🧠"
-disabled = false
-
-[[memory_usage.display]]
-threshold = 50
-style = "bold #fabd2f"  # yellow warning
-
-[[memory_usage.display]]
-threshold = 75
-style = "bold #fb4934"  # red critical
-
-[jobs]
-symbol = "✦"
-style = "bold #83a598"
-format = "[$symbol]($style) "
-
 [line_break]
 disabled = false
 
@@ -236,17 +216,14 @@ vimcmd_replace_one_symbol = '[](bold fg:#b16286)'
 vimcmd_replace_symbol = '[](bold fg:#b16286)'
 vimcmd_visual_symbol = '[](bold fg:#d79921)'
 
-[aws]
-format = '[$symbol$region]($style) '
-symbol = "☁️  "
-style = "bold white"
-
 [custom.prompt]
 command = "python3 ~/.config/starship/starship_manager.py prompt"
 when = true
-ignore_timeout = true
 format = "[$output]($style) "
 style = "bold #83a598"
-# It is recommended to run the cache update in the background periodically.
-# For example, you can use a cron job to run the following command every 10 minutes:
-# */10 * * * * python ~/.config/starship/starship_manager.py update_cache
+# The prompt command only reads the local cache — it never fetches.
+# Keep the cache fresh by running update_cache in the background, e.g.
+# from your shell startup:
+#   python3 ~/.config/starship/starship_manager.py update_cache &
+# or via cron every 10 minutes:
+# */10 * * * * python3 ~/.config/starship/starship_manager.py update_cache

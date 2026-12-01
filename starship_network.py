@@ -6,15 +6,16 @@ This module handles IP information fetching, parsing, and network-related operat
 """
 
 import json
+import sys
 import time
-import random
 import logging
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
 from starship_constants import IPServices, RetryConfig, ConfigDefaults
+from starship_security import SecureSubprocess
 
 
 class IPFetcher:
@@ -76,7 +77,7 @@ class IPFetcher:
                 if attempt < self.max_retries:
                     delay = RetryConfig.calculate_backoff_delay(attempt)
                     time.sleep(delay)
-            except Exception as e:
+            except Exception:
                 if self.logger:
                     self.logger.warning(f"Service {service_name} attempt {attempt+1} failed: unexpected error")
                 if attempt < self.max_retries:
@@ -206,17 +207,8 @@ class NetworkStatusChecker:
         return ""
     
     def _safe_subprocess_run(self, cmd: list, timeout: int = 1):
-        """Safely run subprocess with input validation."""
+        """Safely run subprocess through the shared SecureSubprocess allowlist."""
         try:
-            if not isinstance(cmd, list) or not all(isinstance(arg, str) for arg in cmd):
-                return None
-            
-            import subprocess
-            return subprocess.run(
-                cmd, 
-                capture_output=True, 
-                text=True, 
-                timeout=timeout
-            )
-        except Exception:
+            return SecureSubprocess.safe_run(cmd, timeout=timeout)
+        except ValueError:
             return None

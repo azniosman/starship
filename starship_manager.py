@@ -9,24 +9,18 @@ Provides real-time information about firewall, VPN, antivirus, and other securit
 
 import json
 import os
-import sys
 import time
 import logging
-import subprocess
-import random
 from typing import Any, Dict, Optional
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.request import urlopen, Request
-from urllib.error import URLError, HTTPError
 import ipaddress
 
 # Import our custom modules
 from starship_constants import (
-    ConfigDefaults, StatusIcons, IPServices, 
-    PlatformDetector, RetryConfig, ValidationRules
+    ConfigDefaults, StatusIcons, ValidationRules
 )
 from starship_platform import PlatformSecurityChecker
 from starship_network import IPFetcher, AbuseIPDBClient, NetworkStatusChecker
+from starship_security import SecurityChecker
 
 # --- Configuration and Setup ---
 
@@ -117,6 +111,7 @@ def load_config() -> Dict[str, Any]:
         "abuseipdb_enabled": ConfigDefaults.ABUSEIPDB_ENABLED,
         "display_mode": ConfigDefaults.DISPLAY_MODE,
         "display_options": {"max_org_length": ConfigDefaults.MAX_ORG_LENGTH},
+        "egress": {},
         "text_colors": ConfigDefaults.DEFAULT_TEXT_COLORS.copy(),
         "logging": ConfigDefaults.DEFAULT_LOGGING.copy()
     }
@@ -543,8 +538,12 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
     country = ip_data.get('country')
     masked_ip = mask_ip_address(ip_data.get('ip'))
 
-    # Determine if VPN is active based on vpn_status
-    vpn_active = "VPN+" in vpn_status or "🔒" in vpn_status
+    # Determine if traffic is tunnelled (local VPN app or gateway tunnel).
+    # Accepts either a bool or a legacy status display string.
+    if isinstance(vpn_status, bool):
+        vpn_active = vpn_status
+    else:
+        vpn_active = any(m in vpn_status for m in ("VPN+", "GW+", "🔒", "🛰️"))
     
     # Prefer city, then country, then masked IP
     location = city or country or masked_ip or 'unknown'
@@ -558,35 +557,145 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
 
 # --- Status Indicator Functions ---
 
-def get_nordvpn_status(config: Dict[str, Any]) -> str:
-    """Check NordVPN connection status."""
+def get_local_vpn_active(config: Dict[str, Any]) -> bool:
+    """
+    Check whether a VPN is active on THIS machine (app CLI, GUI process,
+    or tunnel interface), using the shared SecurityChecker so all
+    subprocess calls go through the SecureSubprocess allowlist.
+    """
+    checker = SecurityChecker(config)
     try:
-        # First try CLI if available
-        result = subprocess.run(['nordvpn', 'status'], capture_output=True, text=True, check=True, timeout=2)
-        if "Status: Connected" in result.stdout:
-            return get_status_display("🔒", "VPN+", config, "vpn")
-        else:
-            return get_status_display("🔓", "VPN-", config, "vpn")
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        # Fallback: Check for NordVPN GUI process
-        try:
-            result = subprocess.run(['pgrep', '-f', 'NordVPN'], capture_output=True, text=True, timeout=1)
-            if result.returncode == 0 and result.stdout.strip():
-                # Additional check: look for VPN tunnel interfaces
-                tunnel_result = subprocess.run(['ifconfig'], capture_output=True, text=True, timeout=1)
-                if tunnel_result.returncode == 0:
-                    # Check for common VPN tunnel interfaces
-                    tunnel_interfaces = ['utun', 'tun', 'tap']
-                    for interface in tunnel_interfaces:
-                        if interface in tunnel_result.stdout:
-                            return get_status_display("🔒", "VPN+", config, "vpn")
-                # If NordVPN process is running but no tunnel, assume connected
-                return get_status_display("🔒", "VPN+", config, "vpn")
-        except Exception:
-            pass
+        cli_output = checker.check_nordvpn_status()
+        if cli_output and "Status: Connected" in cli_output:
+            return True
     except Exception:
         pass
+    try:
+        # GUI process fallback: NordVPN app running with a tunnel up.
+        from starship_security import SecureSubprocess
+        proc = SecureSubprocess.safe_run(['pgrep', '-f', 'NordVPN'], timeout=1)
+        if proc and proc.returncode == 0 and proc.stdout.strip():
+            ifconfig = SecureSubprocess.safe_run(['ifconfig'], timeout=1)
+            if ifconfig and ifconfig.returncode == 0:
+                if any(iface in ifconfig.stdout for iface in ('utun', 'tun', 'tap')):
+                    return True
+            # Process running but no visible tunnel: previously assumed
+            # connected; keep that behaviour.
+            return True
+    except Exception:
+        pass
+    return False
+
+def get_nordvpn_status(config: Dict[str, Any], active: Optional[bool] = None) -> str:
+    """Check NordVPN connection status on this machine."""
+    if active is None:
+        active = get_local_vpn_active(config)
+    if active:
+        return get_status_display("🔒", "VPN+", config, "vpn")
     return get_status_display("🔓", "VPN-", config, "vpn")
+
+# --- Egress classification ---
+
+def classify_egress(ip_data: Optional[Dict[str, Any]], local_vpn_active: bool,
+                    egress_config: Optional[Dict[str, Any]], at_home: Optional[bool]) -> str:
+    """
+    Classify how this machine's traffic actually leaves the network.
+
+    Returns one of: "APP", "GW", "DIRECT", "LEAK", "UNKNOWN".
+
+    APP    — a VPN app/tunnel is active on this machine.
+    GW     — no local VPN, but the public IP is the expected VPN exit
+             (e.g. the home gateway's VPN tunnel).
+    DIRECT — traffic leaves via the plain ISP connection, as expected.
+    LEAK   — at home, where a gateway VPN exit is expected, but the
+             public IP is the home ISP: the tunnel is down and traffic
+             is leaving unprotected.
+    UNKNOWN — not enough information (no IP data yet).
+    """
+    if local_vpn_active:
+        return "APP"
+    if not ip_data or not isinstance(ip_data, dict) or not ip_data.get("country"):
+        return "UNKNOWN"
+
+    egress = egress_config or {}
+    home_country = (egress.get("home_country") or "").upper()
+    expected_exit = (egress.get("expected_exit_country") or "").upper()
+    isp_keywords = [k.lower() for k in egress.get("home_isp_keywords", []) if isinstance(k, str)]
+    country = str(ip_data.get("country") or "").upper()
+    org = str(ip_data.get("org") or "")
+    asn_name = ""
+    asn = ip_data.get("asn")
+    if isinstance(asn, dict):
+        asn_name = str(asn.get("name") or "")
+    haystack = f"{org} {asn_name}".lower()
+    is_home_isp = bool(isp_keywords) and any(k in haystack for k in isp_keywords)
+
+    if at_home:
+        # On the home network an exit through the gateway tunnel is expected
+        # whenever an expected exit country is configured.
+        if expected_exit:
+            if country == expected_exit and not is_home_isp:
+                return "GW"
+            if home_country and country == home_country and is_home_isp:
+                return "LEAK"
+            if country != home_country:
+                return "GW"
+            return "DIRECT"
+        return "DIRECT"
+
+    # Away from home (or home detection not configured): no leak concept,
+    # just report what the exit looks like.
+    if home_country and country == home_country and is_home_isp:
+        return "DIRECT"
+    if expected_exit and country == expected_exit and not is_home_isp:
+        return "GW"
+    if home_country and country != home_country and not is_home_isp:
+        return "GW"
+    return "DIRECT"
+
+def detect_home_network(config: Dict[str, Any]) -> Optional[bool]:
+    """
+    Best-effort detection of the home network via the default gateway.
+
+    Returns True/False when egress.home_gateway_ips is configured and the
+    routing table could be read, otherwise None (unknown).
+    """
+    egress = config.get("egress") or {}
+    gateways = egress.get("home_gateway_ips") or []
+    if not gateways:
+        return None
+    try:
+        checker = SecurityChecker(config)
+        routes = checker.check_network_routes()
+        if not routes:
+            return None
+        for line in routes.splitlines():
+            parts = line.split()
+            if parts and parts[0] == "default":
+                return any(gw in line for gw in gateways)
+    except Exception:
+        pass
+    return None
+
+def _egress_display(state: str, config: Dict[str, Any]) -> str:
+    """Render an egress classification state for the prompt."""
+    if state == "APP":
+        return get_status_display(StatusIcons.EGRESS_APP, StatusIcons.EGRESS_TEXT_APP, config, "vpn")
+    if state == "GW":
+        return get_status_display(StatusIcons.EGRESS_GATEWAY, StatusIcons.EGRESS_TEXT_GATEWAY, config, "egress")
+    if state == "LEAK":
+        return get_status_display(StatusIcons.EGRESS_LEAK, StatusIcons.EGRESS_TEXT_LEAK, config, "egress_leak")
+    if state == "DIRECT":
+        return get_status_display(StatusIcons.EGRESS_DIRECT, StatusIcons.EGRESS_TEXT_DIRECT, config, "egress")
+    return get_nordvpn_status(config)
+
+def get_egress_status(config: Dict[str, Any], ip_data: Optional[Dict[str, Any]],
+                      local_vpn_active: bool) -> str:
+    """Render the egress classification for the prompt."""
+    egress_cfg = config.get("egress") or {}
+    at_home = detect_home_network(config) if egress_cfg else None
+    state = classify_egress(ip_data, local_vpn_active, egress_cfg, at_home)
+    return _egress_display(state, config)
 
 def get_aws_status(config: Dict[str, Any]) -> str:
     """Check if AWS profile/vault is active."""
@@ -650,8 +759,9 @@ def get_ssh_agent_status(config: Dict[str, Any]) -> str:
     if not os.getenv("SSH_AUTH_SOCK"):
         return ""
     try:
-        result = subprocess.run(['ssh-add', '-l'], capture_output=True, text=True, timeout=1, check=True)
-        if result.stdout.strip():
+        checker = SecurityChecker(config)
+        keys = checker.check_ssh_keys()
+        if keys and keys.strip():
             return get_status_display("🔑", "SSH+", config, "ssh")
     except Exception:
         pass
@@ -660,10 +770,10 @@ def get_ssh_agent_status(config: Dict[str, Any]) -> str:
 def get_bitwarden_status(config: Dict[str, Any]) -> str:
     """Check if Bitwarden CLI is logged in."""
     try:
-        result = subprocess.run(['bw', 'status'], capture_output=True, text=True, timeout=2)
-        if result.returncode == 0:
-            import json
-            status = json.loads(result.stdout)
+        checker = SecurityChecker(config)
+        raw = checker.check_bitwarden_status()
+        if raw:
+            status = json.loads(raw)
             if status.get('status') == 'unlocked':
                 return get_status_display("🔐", "BW+", config, "bitwarden")
             elif status.get('status') == 'locked':
@@ -738,8 +848,13 @@ def write_cache(config: Dict[str, Any], all_data: Dict[str, Any], logger: Option
     except (IOError, TypeError) as e:
         if logger: logger.error(f"Failed to write cache: {e}")
 
-def read_cache(config: Dict[str, Any], logger: Optional[logging.Logger] = None) -> Optional[Dict[str, Any]]:
-    """Reads and validates the JSON cache file."""
+def read_cache(config: Dict[str, Any], logger: Optional[logging.Logger] = None, allow_stale: bool = False) -> Optional[Dict[str, Any]]:
+    """Reads and validates the JSON cache file.
+
+    With allow_stale=True, an expired (but schema-valid) cache is returned
+    anyway and flagged with data['_stale'] = True, so the prompt path can
+    render last-known data instead of blocking on a network fetch.
+    """
     cache_dir = config.get('cache_dir')
     if not cache_dir or not os.path.exists(cache_dir):
         return None
@@ -749,11 +864,11 @@ def read_cache(config: Dict[str, Any], logger: Optional[logging.Logger] = None) 
 
     if not os.path.exists(cache_file):
         return None
-        
+
     try:
         with open(cache_file, 'r') as f:
             data = json.load(f)
-        
+
         # Invalidate if schema mismatch
         if data.get('schema_version') != SCHEMA_VERSION:
             if logger: logger.info("Cache schema mismatch; invalidating.")
@@ -762,8 +877,10 @@ def read_cache(config: Dict[str, Any], logger: Optional[logging.Logger] = None) 
         # Check if cache is stale
         if time.time() - data.get('timestamp', 0) > expiry:
             if logger: logger.info("Cache is stale.")
-            return None
-        
+            if not allow_stale:
+                return None
+            data['_stale'] = True
+
         if logger: logger.info("Cache is valid.")
         return data
     except (IOError, json.JSONDecodeError) as e:
@@ -799,34 +916,37 @@ def handle_update_cache(config: Dict[str, Any], logger: Optional[logging.Logger]
 
 def handle_prompt(config: Dict[str, Any], logger: Optional[logging.Logger]):
     """
+    Print the prompt strip.
 
-    Reads data from cache (or fetches if stale/missing) and prints the prompt.
+    This path NEVER fetches from the network: it renders the last cache
+    written by `update_cache` (stale data is shown with a STALE marker
+    rather than blocking the prompt on a fetch). All fetching lives in
+    handle_update_cache, which is meant to run in the background.
     """
-    cached_data = read_cache(config, logger)
-    
+    cached_data = read_cache(config, logger, allow_stale=True)
+
     if cached_data is None:
-        # If cache is missing or stale, fetch live data
-        ip_data = fetch_ip_info(config, logger)
+        ip_data = None
         abuse_data = None
-        if (
-            ip_data
-            and ip_data.get("ip")
-            and config.get("abuseipdb_api_key")
-            and config.get("abuseipdb_enabled", True)
-        ):
-            abuse_data = fetch_abuseipdb_info(ip_data.get("ip"), config.get("abuseipdb_api_key"), logger)
-        
-        # Write the new live data back to the cache for next time
-        live_data = {"timestamp": time.time(), "schema_version": SCHEMA_VERSION, "ip_data": ip_data, "abuse_data": abuse_data}
-        write_cache(config, live_data, logger)
+        cache_stale = False
     else:
-        # Use data from the valid cache
         ip_data = cached_data.get("ip_data")
         abuse_data = cached_data.get("abuse_data")
+        cache_stale = bool(cached_data.get('_stale'))
 
-    # Get VPN status first for location formatting
-    vpn_status = get_nordvpn_status(config)
-    
+    # Local VPN first: the egress classification builds on it.
+    local_vpn = get_local_vpn_active(config)
+    egress_cfg = config.get("egress") or {}
+    if egress_cfg:
+        at_home = detect_home_network(config)
+        egress_state = classify_egress(ip_data, local_vpn, egress_cfg, at_home)
+        vpn_status = _egress_display(egress_state, config)
+        tunnel_active = egress_state in ("APP", "GW")
+    else:
+        # Legacy behaviour when egress is not configured.
+        vpn_status = get_nordvpn_status(config, active=local_vpn)
+        tunnel_active = local_vpn
+
     # Collect all status components (local statuses are always live)
     status_components = {
         "firewall": get_firewall_status(config),
@@ -838,12 +958,13 @@ def handle_prompt(config: Dict[str, Any], logger: Optional[logging.Logger]):
         "privacy": get_privacy_status(config),
         "network_security": get_network_security_status(config),
         "system_integrity": get_system_integrity_status(config),
-        "location": format_location(ip_data, config, vpn_status),
+        "location": format_location(ip_data, config, tunnel_active),
         "ip": f"({mask_ip_address(ip_data.get('ip'))})" if ip_data else "",
         "timezone": get_timezone_status(ip_data),
         "asn": get_asn_status(ip_data),
         "whois": get_whois_status(ip_data),
         "abuse": get_abuse_status(abuse_data, config),
+        "stale": get_status_display("⏳", "STALE", config, "abuse") if cache_stale else "",
     }
 
     parts = [
@@ -858,6 +979,7 @@ def handle_prompt(config: Dict[str, Any], logger: Optional[logging.Logger]):
         f"{status_components['system_integrity']}" if status_components['system_integrity'] else None,
         f"{status_components['abuse']}" if status_components['abuse'] else None,
         f"{status_components['location']}" if status_components['location'] else None,
+        f"{status_components['stale']}" if status_components['stale'] else None,
         #f"{status_components['asn']}" if status_components['asn'] else None,
         #f"{status_components['whois']}" if status_components['whois'] else None,
         #f"{status_components['timezone']}" if status_components['timezone'] else None,

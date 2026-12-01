@@ -6,7 +6,7 @@ This module contains all constants, default configurations, and helper classes
 to improve code organization and maintainability.
 """
 
-from typing import Dict, Any, List, Optional
+from typing import Any
 import sys
 
 
@@ -34,8 +34,11 @@ class ConfigDefaults:
     # Default text colors
     DEFAULT_TEXT_COLORS = {
         "firewall": "green",
-        "vpn": "blue", 
+        "vpn": "blue",
+        "egress": "blue",
+        "egress_leak": "red",
         "antivirus": "yellow",
+        "antivirus_absent": "red",
         "network_security": "cyan",
         "system_integrity": "magenta",
         "bitwarden": "red",
@@ -67,11 +70,25 @@ class StatusIcons:
     VPN_DISCONNECTED = "🔓"
     VPN_TEXT_CONNECTED = "VPN+"
     VPN_TEXT_DISCONNECTED = "VPN-"
-    
+
+    # Egress classification (see starship_manager.classify_egress)
+    EGRESS_APP = "🔒"
+    EGRESS_GATEWAY = "🛰️"
+    EGRESS_DIRECT = "🏠"
+    EGRESS_LEAK = "🚨"
+    EGRESS_TEXT_APP = "VPN+"
+    EGRESS_TEXT_GATEWAY = "GW+"
+    EGRESS_TEXT_DIRECT = "DIR"
+    EGRESS_TEXT_LEAK = "LEAK"
+
     # Antivirus
     ANTIVIRUS_ACTIVE = "🛡️"
     ANTIVIRUS_CLAMAV = "🦠"
+    ANTIVIRUS_OS_ONLY = "🛡️△"
+    ANTIVIRUS_NONE = "🚫"
     ANTIVIRUS_TEXT_ACTIVE = "AV+"
+    ANTIVIRUS_TEXT_OS_ONLY = "AV△"
+    ANTIVIRUS_TEXT_NONE = "AV-"
     
     # Network Security
     NETWORK_SECURITY = "🌐"

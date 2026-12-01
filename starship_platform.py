@@ -6,8 +6,7 @@ This module abstracts platform-specific functionality to improve maintainability
 and make it easier to add support for new platforms.
 """
 
-import sys
-from typing import Optional, Dict, Any
+from typing import Dict, Any
 from starship_constants import PlatformDetector, StatusIcons
 from starship_security import SecurityChecker
 
@@ -100,57 +99,68 @@ class PlatformSecurityChecker:
             pass
         return ""
     
+    def check_antivirus_detail(self) -> str:
+        """
+        Classify antivirus protection as 'full', 'os_only' or 'none'.
+
+        'full'    — a real antivirus is present (Intego / ClamAV)
+        'os_only' — only the OS built-in protection (XProtect on macOS)
+        'none'    — nothing detected, or the platform cannot be checked
+        """
+        if PlatformDetector.is_macos():
+            try:
+                if self.security_checker.check_intego_process():
+                    return "full"
+                if self.security_checker.check_intego_installation():
+                    return "full"
+                if self.security_checker.check_clamav():
+                    return "full"
+                if self.security_checker.check_xprotect():
+                    return "os_only"
+            except Exception:
+                pass
+            return "none"
+        elif PlatformDetector.is_linux():
+            try:
+                if self.security_checker.check_clamav():
+                    return "full"
+            except Exception:
+                pass
+            return "none"
+        return "none"
+
+    def _antivirus_display(self) -> str:
+        """Render the antivirus detail classification."""
+        detail = self.check_antivirus_detail()
+        if detail == "full":
+            return self._get_status_display(
+                StatusIcons.ANTIVIRUS_ACTIVE,
+                StatusIcons.ANTIVIRUS_TEXT_ACTIVE,
+                "antivirus"
+            )
+        if detail == "os_only":
+            return self._get_status_display(
+                StatusIcons.ANTIVIRUS_OS_ONLY,
+                StatusIcons.ANTIVIRUS_TEXT_OS_ONLY,
+                "antivirus"
+            )
+        # 'none': only report it where checks actually ran (macOS/Linux);
+        # on other platforms stay silent as before.
+        if PlatformDetector.is_macos() or PlatformDetector.is_linux():
+            return self._get_status_display(
+                StatusIcons.ANTIVIRUS_NONE,
+                StatusIcons.ANTIVIRUS_TEXT_NONE,
+                "antivirus_absent"
+            )
+        return ""
+
     def _check_macos_antivirus(self) -> str:
         """Check antivirus status on macOS."""
-        try:
-            # Check for Intego antivirus
-            if self.security_checker.check_intego_process():
-                return self._get_status_display(
-                    StatusIcons.ANTIVIRUS_ACTIVE, 
-                    StatusIcons.ANTIVIRUS_TEXT_ACTIVE, 
-                    "antivirus"
-                )
-            
-            # Check for Intego in Applications
-            if self.security_checker.check_intego_installation():
-                return self._get_status_display(
-                    StatusIcons.ANTIVIRUS_ACTIVE, 
-                    StatusIcons.ANTIVIRUS_TEXT_ACTIVE, 
-                    "antivirus"
-                )
-            
-            # Fallback: Check for ClamAV
-            if self.security_checker.check_clamav():
-                return self._get_status_display(
-                    StatusIcons.ANTIVIRUS_CLAMAV, 
-                    StatusIcons.ANTIVIRUS_TEXT_ACTIVE, 
-                    "antivirus"
-                )
-            
-            # Fallback: Check for built-in XProtect
-            if self.security_checker.check_xprotect():
-                return self._get_status_display(
-                    StatusIcons.ANTIVIRUS_ACTIVE, 
-                    StatusIcons.ANTIVIRUS_TEXT_ACTIVE, 
-                    "antivirus"
-                )
-        except Exception:
-            pass
-        return ""
-    
+        return self._antivirus_display()
+
     def _check_linux_antivirus(self) -> str:
         """Check antivirus status on Linux."""
-        try:
-            # Check for ClamAV
-            if self.security_checker.check_clamav():
-                return self._get_status_display(
-                    StatusIcons.ANTIVIRUS_CLAMAV, 
-                    StatusIcons.ANTIVIRUS_TEXT_ACTIVE, 
-                    "antivirus"
-                )
-        except Exception:
-            pass
-        return ""
+        return self._antivirus_display()
     
     def _check_macos_sip(self) -> str:
         """Check System Integrity Protection status on macOS."""

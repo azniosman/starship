@@ -1,6 +1,10 @@
 # Local config
 ip_config.json
 
+# Runtime logs and prompt cache (never commit)
+*.log
+prompt_data.json
+
 # Don't commit environment-specific cache
 .cursor/history/
 .cursor/embeddings/
