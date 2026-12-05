@@ -513,20 +513,19 @@ def country_to_flag(country_code: Optional[str]) -> str:
     except (ValueError, OverflowError):
         return "🌐"
 
-def blink_text(text: str, now: Optional[float] = None) -> str:
+def _location_badge(name: str) -> str:
     """
-    Blink animation for a prompt segment.
-
-    The prompt is a static snapshot, so the blink is faked from the wall
-    clock: the text is visible on even seconds and replaced by an equal
-    number of spaces on odd seconds, so the strip's width never changes
-    and nothing else in the prompt jumps around. With a shell that redraws
-    the prompt every second (e.g. zsh TMOUT/TRAPALRM outside Warp) the
-    blink is smooth; otherwise it toggles on each new prompt.
+    Render the country name as a badge: bold Gruvbox-light text on a
+    Gruvbox-blue background, padded with a space on each side. ANSI codes
+    are emitted inline because the whole strip is one Starship custom
+    module with a single style; the trailing codes restore the module's
+    own style (bold #83a598) for any segment that follows.
     """
-    if now is None:
-        now = time.time()
-    return text if int(now) % 2 == 0 else " " * len(text)
+    return (
+        "\x1b[1;38;2;235;219;178;48;2;69;133;136m"
+        f" {name} "
+        "\x1b[0m\x1b[1;38;2;131;165;152m"
+    )
 
 
 def country_display_name(ip_data: Dict[str, Any]) -> Optional[str]:
@@ -546,12 +545,12 @@ def country_display_name(ip_data: Dict[str, Any]) -> Optional[str]:
 
 def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], vpn_status: str = "") -> str:
     """
-    Format the location segment: the blinking country name, nothing else.
+    Format the location segment: the country name as a coloured badge.
 
-    No flag, no city — just the egress country name, blinking once per
-    second (see blink_text). The vpn_status argument is accepted for
-    call-site compatibility; the egress country is what is shown either
-    way, since ip_data always describes the actual exit point.
+    No flag, no city, no animation — just the egress country name with a
+    background colour (see _location_badge). The vpn_status argument is
+    accepted for call-site compatibility; the egress country is what is
+    shown either way, since ip_data always describes the actual exit point.
 
     Args:
         ip_data: Dictionary containing IP location information
@@ -559,7 +558,7 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
         vpn_status: Legacy argument, unused
 
     Returns:
-        Blinking country name, or the offline marker when there is no data
+        Country-name badge, or the offline marker when there is no data
     """
     if not ip_data or not isinstance(ip_data, dict):
         return "🔌 offline"
@@ -567,9 +566,9 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
     name = country_display_name(ip_data)
     if not name:
         # No country information at all: fall back to the masked IP,
-        # unblinked, rather than showing nothing.
+        # unbadged, rather than showing nothing.
         return mask_ip_address(ip_data.get('ip')) or 'unknown'
-    return blink_text(name)
+    return _location_badge(name)
 
 # --- Status Indicator Functions ---
 

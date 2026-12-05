@@ -1,17 +1,6 @@
-"""Tests for the blinking country-name location segment."""
+"""Tests for the country-name badge location segment."""
 
-from starship_manager import blink_text, country_display_name, format_location
-
-
-def test_blink_alternates_each_second():
-    assert blink_text("Japan", now=0) == "Japan"
-    assert blink_text("Japan", now=2) == "Japan"
-    assert blink_text("Japan", now=1) == "     "
-    assert blink_text("Japan", now=3) == "     "
-
-
-def test_blink_preserves_width():
-    assert len(blink_text("Singapore", now=1)) == len("Singapore")
+from starship_manager import country_display_name, format_location
 
 
 def test_country_name_from_service_wins():
@@ -32,9 +21,12 @@ def test_country_name_missing():
     assert country_display_name({}) is None
 
 
-def test_location_is_country_name_only():
+def test_location_is_badge_with_country_name_only():
     out = format_location({"country": "JP", "city": "Tokyo"}, {}, True)
-    assert out in ("Japan", "     ")  # blinking; no flag, globe or city
+    assert " Japan " in out
+    assert "Tokyo" not in out
+    assert "48;2;69;133;136" in out  # badge background colour
+    assert out == format_location({"country": "JP", "city": "Tokyo"}, {}, True)
 
 
 def test_location_offline_unchanged():
