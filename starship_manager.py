@@ -508,6 +508,25 @@ def country_to_flag(country_code: Optional[str]) -> str:
     except (ValueError, OverflowError):
         return "🌐"
 
+GLOBE_FRAMES = ("🌍", "🌎", "🌏")
+
+
+def rotating_globe(now: Optional[float] = None) -> str:
+    """
+    Return the current frame of the rotating-globe animation.
+
+    The prompt is rendered as a static snapshot, so animation is faked by
+    picking a frame from the wall clock: each render lands on the frame for
+    the current second, and consecutive renders advance the rotation. With a
+    shell that redraws the prompt every second (e.g. zsh TMOUT/TRAPALRM
+    outside Warp) the globe turns smoothly; otherwise it steps on each new
+    prompt.
+    """
+    if now is None:
+        now = time.time()
+    return GLOBE_FRAMES[int(now) % len(GLOBE_FRAMES)]
+
+
 def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], vpn_status: str = "") -> str:
     """
     Format IP location data into a compact display string.
@@ -526,7 +545,7 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
     Examples:
         >>> ip_data = {"country": "US", "city": "New York"}
         >>> format_location(ip_data, config, "")
-        "🇺🇸 New York"
+        "🌍 🇺🇸 New York"  # globe frame depends on the current second
         >>> format_location(None, config, "")
         "🔌 offline"
     """
@@ -550,10 +569,10 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
     
     if vpn_active:
         # When VPN is active, show VPN exit location
-        return f"{flag} {location}"
+        return f"{rotating_globe()} {flag} {location}"
     else:
         # When not on VPN, show local location
-        return f"{flag} {location}"
+        return f"{rotating_globe()} {flag} {location}"
 
 # --- Status Indicator Functions ---
 

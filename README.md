@@ -41,7 +41,14 @@ The `starship_manager.py` script provides comprehensive security and system moni
 ### 🌐 **Network & Location**
 *   **Public IP Information:** Fetches public IP information from multiple services (ipinfo.io, ip-api.com, ipify, ifconfig.co).
 *   **IP Reputation:** Fetches abuse score for an IP from AbuseIPDB.com with risk assessment.
-*   **Location Display:** Shows country flag and city/location information with integrated IP masking.
+*   **Location Display:** Shows a rotating globe (🌍🌎🌏, one frame per second), country flag and city/location information with integrated IP masking. The globe animates by picking a frame from the wall clock on each render; for smooth per-second motion outside Warp, redraw the prompt every second in `.zshrc`:
+    ```zsh
+    # Skipped in Warp, which manages its own prompt blocks.
+    if [[ "$TERM_PROGRAM" != "WarpTerminal" ]]; then
+      TMOUT=1
+      TRAPALRM() { zle reset-prompt }
+    fi
+    ```
 *   **IP Masking:** Masks the last octet of the IP address for privacy (IPv4 and IPv6 supported).
 *   **Egress Classification:** Instead of only asking "is a VPN app running on this machine?", the prompt classifies how traffic actually leaves the network — local VPN app (`VPN+`), gateway VPN tunnel (`GW+`), direct ISP connection (`DIR`), or a **leak** (`LEAK`, red): at home, where a gateway tunnel exit is expected, but the public IP is the home ISP. See *Egress Configuration* below.
 
@@ -389,12 +396,13 @@ pytest -q
 ruff check --select E9,F .
 ```
 
-Tests cover the IP service parsers, IP masking, flag conversion, config validation/merging, and the egress classifier (table-driven). CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
+Tests cover the IP service parsers, IP masking, flag conversion, config validation/merging, the egress classifier (table-driven), and the rotating-globe location animation. CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
 
 ## Changelog
 
 ### December 2026
 
+- **Animated location:** the location segment now leads with a rotating globe (🌍🌎🌏) that advances one frame per second, chosen from the wall clock at render time. Smooth in shells that redraw the prompt on a timer (zsh `TMOUT`/`TRAPALRM`, skipped in Warp); steps per prompt elsewhere.
 - **XProtect detection:** fixed the SecureSubprocess xattr validator, which compared the `-l` flag against the allowed paths instead of the path itself — the XProtect check could never pass, so AV△ was unreachable.
 - **Icons mode:** every indicator now has a unique icon (previously 🛡️, 🔒, 🔐 and 🚫 each meant two or three different things). Antivirus: 💉 full / 🩹 OS-only / 🦠 none; network security 📡; SIP 🔏; Bitwarden 🗝️/🔐; privacy 🙈; high abuse score 🔴.
 
