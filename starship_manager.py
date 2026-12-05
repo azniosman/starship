@@ -16,7 +16,7 @@ import ipaddress
 
 # Import our custom modules
 from starship_constants import (
-    ConfigDefaults, StatusIcons, ValidationRules
+    COUNTRY_NAMES, ConfigDefaults, StatusIcons, ValidationRules
 )
 from starship_platform import PlatformSecurityChecker
 from starship_network import IPFetcher, AbuseIPDBClient, NetworkStatusChecker
@@ -365,6 +365,7 @@ def parse_ip_api(data: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "ip": data.get("query"),
         "country": data.get("countryCode"),
+        "country_name": data.get("country"),
         "city": data.get("city"),
         "region": data.get("regionName"),
         "org": data.get("org"),
@@ -421,12 +422,16 @@ def parse_ifconfig(data: Dict[str, Any]) -> Dict[str, Any]:
         >>> parse_ifconfig(data)
         {"ip": "192.168.1.1", "country": "US", "city": "New York", ...}
     """
-    # ifconfig.co fields vary; use what is available
+    # ifconfig.co fields vary; use what is available. Its 'country' field is
+    # the full name when 'country_iso' carries the code.
+    raw_country = data.get("country")
+    country_name = raw_country if isinstance(raw_country, str) and len(raw_country) > 2 else None
     asn_id = data.get("asn") or ""
     org = data.get("asn_org") or data.get("org")
     return {
         "ip": data.get("ip"),
         "country": data.get("country_iso") or data.get("country"),
+        "country_name": country_name,
         "city": data.get("city"),
         "region": data.get("region_name") or data.get("region"),
         "org": org,
@@ -508,71 +513,63 @@ def country_to_flag(country_code: Optional[str]) -> str:
     except (ValueError, OverflowError):
         return "🌐"
 
-GLOBE_FRAMES = ("🌍", "🌎", "🌏")
-
-
-def rotating_globe(now: Optional[float] = None) -> str:
+def blink_text(text: str, now: Optional[float] = None) -> str:
     """
-    Return the current frame of the rotating-globe animation.
+    Blink animation for a prompt segment.
 
-    The prompt is rendered as a static snapshot, so animation is faked by
-    picking a frame from the wall clock: each render lands on the frame for
-    the current second, and consecutive renders advance the rotation. With a
-    shell that redraws the prompt every second (e.g. zsh TMOUT/TRAPALRM
-    outside Warp) the globe turns smoothly; otherwise it steps on each new
-    prompt.
+    The prompt is a static snapshot, so the blink is faked from the wall
+    clock: the text is visible on even seconds and replaced by an equal
+    number of spaces on odd seconds, so the strip's width never changes
+    and nothing else in the prompt jumps around. With a shell that redraws
+    the prompt every second (e.g. zsh TMOUT/TRAPALRM outside Warp) the
+    blink is smooth; otherwise it toggles on each new prompt.
     """
     if now is None:
         now = time.time()
-    return GLOBE_FRAMES[int(now) % len(GLOBE_FRAMES)]
+    return text if int(now) % 2 == 0 else " " * len(text)
+
+
+def country_display_name(ip_data: Dict[str, Any]) -> Optional[str]:
+    """
+    Resolve the full country name for the location segment: prefer a name
+    returned by the geolocation service itself, then the built-in code
+    table, then the bare two-letter code.
+    """
+    name = ip_data.get("country_name")
+    if isinstance(name, str) and name:
+        return name
+    code = str(ip_data.get("country") or "").upper()
+    if not code:
+        return None
+    return COUNTRY_NAMES.get(code, code)
 
 
 def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], vpn_status: str = "") -> str:
     """
-    Format IP location data into a compact display string.
-    
-    Creates a user-friendly location display with country flag and location name.
-    Handles VPN status to show appropriate location information.
-    
+    Format the location segment: the blinking country name, nothing else.
+
+    No flag, no city — just the egress country name, blinking once per
+    second (see blink_text). The vpn_status argument is accepted for
+    call-site compatibility; the egress country is what is shown either
+    way, since ip_data always describes the actual exit point.
+
     Args:
         ip_data: Dictionary containing IP location information
         config: Configuration dictionary for display settings
-        vpn_status: VPN status string to determine location display
-        
+        vpn_status: Legacy argument, unused
+
     Returns:
-        Formatted location string with flag and location name
-        
-    Examples:
-        >>> ip_data = {"country": "US", "city": "New York"}
-        >>> format_location(ip_data, config, "")
-        "🌍 🇺🇸 New York"  # globe frame depends on the current second
-        >>> format_location(None, config, "")
-        "🔌 offline"
+        Blinking country name, or the offline marker when there is no data
     """
     if not ip_data or not isinstance(ip_data, dict):
         return "🔌 offline"
 
-    flag = country_to_flag(ip_data.get("country"))
-    city = ip_data.get('city')
-    country = ip_data.get('country')
-    masked_ip = mask_ip_address(ip_data.get('ip'))
-
-    # Determine if traffic is tunnelled (local VPN app or gateway tunnel).
-    # Accepts either a bool or a legacy status display string.
-    if isinstance(vpn_status, bool):
-        vpn_active = vpn_status
-    else:
-        vpn_active = any(m in vpn_status for m in ("VPN+", "GW+", "🔒", "🛰️"))
-    
-    # Prefer city, then country, then masked IP
-    location = city or country or masked_ip or 'unknown'
-    
-    if vpn_active:
-        # When VPN is active, show VPN exit location
-        return f"{rotating_globe()} {flag} {location}"
-    else:
-        # When not on VPN, show local location
-        return f"{rotating_globe()} {flag} {location}"
+    name = country_display_name(ip_data)
+    if not name:
+        # No country information at all: fall back to the masked IP,
+        # unblinked, rather than showing nothing.
+        return mask_ip_address(ip_data.get('ip')) or 'unknown'
+    return blink_text(name)
 
 # --- Status Indicator Functions ---
 

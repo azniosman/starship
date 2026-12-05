@@ -139,7 +139,7 @@ class IPServices:
         },
         {
             "name": "ip-api.com",
-            "url": "https://ip-api.com/json?fields=status,message,countryCode,city,regionName,org,as,query,timezone",
+            "url": "https://ip-api.com/json?fields=status,message,country,countryCode,city,regionName,org,as,query,timezone",
             "parser": "parse_ip_api"
         },
         {
@@ -155,6 +155,29 @@ class IPServices:
     ]
     
     HEADERS = {'User-Agent': 'Mozilla/5.0 (compatible; starship-prompt/1.0)'}
+
+
+# Fallback ISO 3166-1 alpha-2 -> country name, for services that only
+# return a code (ipinfo.io, ipify). Parsers prefer a name returned by the
+# service itself (ip-api.com, ifconfig.co) when one is available.
+COUNTRY_NAMES = {
+    "AE": "United Arab Emirates", "AR": "Argentina", "AT": "Austria",
+    "AU": "Australia", "BE": "Belgium", "BG": "Bulgaria", "BR": "Brazil",
+    "CA": "Canada", "CH": "Switzerland", "CL": "Chile", "CN": "China",
+    "CZ": "Czechia", "DE": "Germany", "DK": "Denmark", "EE": "Estonia",
+    "EG": "Egypt", "ES": "Spain", "FI": "Finland", "FR": "France",
+    "GB": "United Kingdom", "GR": "Greece", "HK": "Hong Kong",
+    "HR": "Croatia", "HU": "Hungary", "ID": "Indonesia", "IE": "Ireland",
+    "IL": "Israel", "IN": "India", "IS": "Iceland", "IT": "Italy",
+    "JP": "Japan", "KE": "Kenya", "KR": "South Korea", "LT": "Lithuania",
+    "LU": "Luxembourg", "LV": "Latvia", "MX": "Mexico", "MY": "Malaysia",
+    "NG": "Nigeria", "NL": "Netherlands", "NO": "Norway", "NZ": "New Zealand",
+    "PH": "Philippines", "PL": "Poland", "PT": "Portugal", "RO": "Romania",
+    "RS": "Serbia", "RU": "Russia", "SA": "Saudi Arabia", "SE": "Sweden",
+    "SG": "Singapore", "SI": "Slovenia", "SK": "Slovakia", "TH": "Thailand",
+    "TR": "Turkey", "TW": "Taiwan", "UA": "Ukraine", "US": "United States",
+    "VN": "Vietnam", "ZA": "South Africa",
+}
 
 
 class PlatformDetector:
