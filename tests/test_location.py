@@ -1,4 +1,4 @@
-"""Tests for the country-name badge location segment."""
+"""Tests for the plain country-name location segment."""
 
 from starship_manager import country_display_name, format_location
 
@@ -21,12 +21,10 @@ def test_country_name_missing():
     assert country_display_name({}) is None
 
 
-def test_location_is_badge_with_country_name_only():
+def test_location_is_plain_country_name_only():
     out = format_location({"country": "JP", "city": "Tokyo"}, {}, True)
-    assert " Japan " in out
-    assert "Tokyo" not in out
-    assert "48;2;69;133;136" in out  # badge background colour
-    assert out == format_location({"country": "JP", "city": "Tokyo"}, {}, True)
+    assert out == "Japan"
+    assert "\x1b" not in out  # no ANSI styling, no background badge
 
 
 def test_location_offline_unchanged():

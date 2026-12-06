@@ -41,7 +41,7 @@ The `starship_manager.py` script provides comprehensive security and system moni
 ### 🌐 **Network & Location**
 *   **Public IP Information:** Fetches public IP information from multiple services (ipinfo.io, ip-api.com, ipify, ifconfig.co).
 *   **IP Reputation:** Fetches abuse score for an IP from AbuseIPDB.com with risk assessment.
-*   **Location Display:** Shows only the egress **country name as a badge** — bold light text on a Gruvbox-blue background, padded with a space each side. No flag, no city, no animation. The name comes from the geolocation service when it returns one (ip-api.com, ifconfig.co), with a built-in code→name table as fallback. The badge is coloured with inline ANSI codes (the strip is a single custom module with one style); the codes restore the module style afterwards so neighbouring segments are unaffected.
+*   **Location Display:** Shows only the egress **country name as plain text** — no flag, no city, no background, no animation. The name comes from the geolocation service when it returns one (ip-api.com, ifconfig.co), with a built-in code→name table as fallback. When several services return a location, the winner is chosen by a fixed priority (ip-api.com → ipinfo.io → ifconfig.co) rather than by response speed, so the displayed country cannot flip between refreshes when services disagree about a VPN provider's IP range.
 *   **IP Masking:** Masks the last octet of the IP address for privacy (IPv4 and IPv6 supported).
 *   **Egress Classification:** Instead of only asking "is a VPN app running on this machine?", the prompt classifies how traffic actually leaves the network — local VPN app (`VPN+`), gateway VPN tunnel (`GW+`), direct ISP connection (`DIR`), or a **leak** (`LEAK`, red): at home, where a gateway tunnel exit is expected, but the public IP is the home ISP. See *Egress Configuration* below.
 
@@ -205,7 +205,7 @@ Customize colors for text mode indicators:
 ```json
 {
   "display_mode": "icons",
-  "cache_expiry": 600,
+  "cache_expiry": 300,
   "timeout": 3,
   "max_retries": 3,
   "abuseipdb_enabled": true,
@@ -389,13 +389,13 @@ pytest -q
 ruff check --select E9,F .
 ```
 
-Tests cover the IP service parsers, IP masking, flag conversion, config validation/merging, the egress classifier (table-driven), and the country-name location badge. CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
+Tests cover the IP service parsers, IP masking, flag conversion, config validation/merging, the egress classifier (table-driven), the plain country-name location segment, and the deterministic geo-service priority. CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
 
 ## Changelog
 
 ### December 2026
 
-- **Location segment:** now the country name only, as a static badge with a Gruvbox-blue background — no globe, flag, city or animation. (Earlier the same day it briefly had a rotating globe, then a blinking name; both were replaced at the owner's request.) Country names are carried through from ip-api.com / ifconfig.co responses, with a fallback table for code-only services.
+- **Location segment:** the country name only, as plain text — no globe, flag, city, background or animation. (Earlier iterations the same day had a rotating globe, a blinking name and a coloured badge; all replaced at the owner's request.) Country names are carried through from ip-api.com / ifconfig.co responses, with a fallback table for code-only services. Geo-service selection is now deterministic (fixed priority instead of first-response-wins) and the default cache expiry is 300 s with a 2-minute background refresh, so a VPN country switch shows up within a couple of minutes instead of up to ten.
 - **XProtect detection:** fixed the SecureSubprocess xattr validator, which compared the `-l` flag against the allowed paths instead of the path itself — the XProtect check could never pass, so AV△ was unreachable.
 - **Icons mode:** every indicator now has a unique icon (previously 🛡️, 🔒, 🔐 and 🚫 each meant two or three different things). Antivirus: 💉 full / 🩹 OS-only / 🦠 none; network security 📡; SIP 🔏; Bitwarden 🗝️/🔐; privacy 🙈; high abuse score 🔴.
 

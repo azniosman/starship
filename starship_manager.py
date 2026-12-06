@@ -513,21 +513,6 @@ def country_to_flag(country_code: Optional[str]) -> str:
     except (ValueError, OverflowError):
         return "🌐"
 
-def _location_badge(name: str) -> str:
-    """
-    Render the country name as a badge: bold Gruvbox-light text on a
-    Gruvbox-blue background, padded with a space on each side. ANSI codes
-    are emitted inline because the whole strip is one Starship custom
-    module with a single style; the trailing codes restore the module's
-    own style (bold #83a598) for any segment that follows.
-    """
-    return (
-        "\x1b[1;38;2;235;219;178;48;2;69;133;136m"
-        f" {name} "
-        "\x1b[0m\x1b[1;38;2;131;165;152m"
-    )
-
-
 def country_display_name(ip_data: Dict[str, Any]) -> Optional[str]:
     """
     Resolve the full country name for the location segment: prefer a name
@@ -545,11 +530,10 @@ def country_display_name(ip_data: Dict[str, Any]) -> Optional[str]:
 
 def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], vpn_status: str = "") -> str:
     """
-    Format the location segment: the country name as a coloured badge.
+    Format the location segment: the plain country name, nothing else.
 
-    No flag, no city, no animation — just the egress country name with a
-    background colour (see _location_badge). The vpn_status argument is
-    accepted for call-site compatibility; the egress country is what is
+    No flag, no city, no background, no animation. The vpn_status argument
+    is accepted for call-site compatibility; the egress country is what is
     shown either way, since ip_data always describes the actual exit point.
 
     Args:
@@ -558,17 +542,17 @@ def format_location(ip_data: Optional[Dict[str, Any]], config: Dict[str, Any], v
         vpn_status: Legacy argument, unused
 
     Returns:
-        Country-name badge, or the offline marker when there is no data
+        Country name, or the offline marker when there is no data
     """
     if not ip_data or not isinstance(ip_data, dict):
         return "🔌 offline"
 
     name = country_display_name(ip_data)
     if not name:
-        # No country information at all: fall back to the masked IP,
-        # unbadged, rather than showing nothing.
+        # No country information at all: fall back to the masked IP
+        # rather than showing nothing.
         return mask_ip_address(ip_data.get('ip')) or 'unknown'
-    return _location_badge(name)
+    return name
 
 # --- Status Indicator Functions ---
 

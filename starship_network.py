@@ -29,14 +29,18 @@ class IPFetcher:
     
     def fetch_ip_info(self) -> Optional[Dict[str, Any]]:
         """
-        Fetch public IP information from multiple services concurrently.
+        Fetch public IP information from all services concurrently, then
+        choose deterministically.
 
-        Results that include geolocation (a country) are preferred: the
-        IP-only fallback service (ipify) must not win the race, because a
-        bare IP has no country/ISP for the flag display or the egress
-        classifier. An IP-only result is kept as a fallback and returned
-        only if no geo-complete result arrives.
+        Geo services disagree on VPN-provider IP ranges, so a
+        first-response-wins race made the displayed country flip between
+        refreshes. Instead, all results are collected and the winner is
+        picked by IPServices.GEO_PRIORITY (ip-api.com first — it returns a
+        full country name as well as the code). An IP-only result (ipify)
+        is kept as a fallback and used only if no geo-complete result
+        arrives.
         """
+        geo_results: Dict[str, Dict[str, Any]] = {}
         fallback: Optional[Dict[str, Any]] = None
         with ThreadPoolExecutor(max_workers=len(IPServices.SERVICES)) as executor:
             future_to_service = {
@@ -46,25 +50,27 @@ class IPFetcher:
 
             try:
                 for future in as_completed(future_to_service, timeout=self.timeout + 1):
+                    service_name = future_to_service[future].get('name', 'unknown')
                     try:
                         result = future.result()
-                        if result:
-                            if result.get("country"):
-                                # Geo-complete result: cancel the rest and use it.
-                                for f in future_to_service:
-                                    if f != future and not f.done():
-                                        f.cancel()
-                                return result
-                            if fallback is None:
-                                fallback = result
                     except Exception as e:
                         if self.logger:
                             self.logger.warning(f"Future execution failed: {type(e).__name__}")
                         continue
+                    if result:
+                        if result.get("country"):
+                            geo_results[service_name] = result
+                        elif fallback is None:
+                            fallback = result
             except Exception as e:
                 if self.logger:
                     self.logger.warning(f"ThreadPoolExecutor failed: {type(e).__name__}")
 
+        for name in IPServices.GEO_PRIORITY:
+            if name in geo_results:
+                return geo_results[name]
+        if geo_results:
+            return next(iter(geo_results.values()))
         return fallback
     
     def _fetch_service(self, service: Dict[str, Any]) -> Optional[Dict[str, Any]]:

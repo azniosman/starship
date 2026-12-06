@@ -14,7 +14,7 @@ class ConfigDefaults:
     """Default configuration values."""
     
     # Cache settings
-    CACHE_EXPIRY = 600  # 10 minutes
+    CACHE_EXPIRY = 300  # 5 minutes; the background refresher runs every 2 minutes
     CACHE_DIR = "~/.cache/starship"
     
     # Network settings
@@ -154,6 +154,13 @@ class IPServices:
         }
     ]
     
+    # Preference order when several services return geolocation. A fixed
+    # order (instead of first-response-wins) keeps the displayed country
+    # stable: geo services disagree on VPN-provider IP ranges, and racing
+    # them made the country flip between refreshes depending on which one
+    # happened to answer first.
+    GEO_PRIORITY = ["ip-api.com", "ipinfo.io", "ifconfig.co"]
+
     HEADERS = {'User-Agent': 'Mozilla/5.0 (compatible; starship-prompt/1.0)'}
 
 
